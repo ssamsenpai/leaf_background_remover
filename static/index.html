@@ -1,0 +1,482 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Leaf Background Remover</title>
+  <style>
+    /* ── Reset & base ─────────────────────────────────────────────── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --green:      #1D9E75;
+      --green-dark: #167a5b;
+      --green-light:#e6f6f1;
+      --grey-100:   #f5f5f5;
+      --grey-200:   #e8e8e8;
+      --grey-400:   #aaaaaa;
+      --grey-700:   #444444;
+      --shadow:     0 2px 12px rgba(0,0,0,.08);
+      --radius:     10px;
+      --font:       -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+                    Helvetica, Arial, sans-serif;
+    }
+
+    body {
+      font-family: var(--font);
+      background: #fff;
+      color: var(--grey-700);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 32px 16px 64px;
+    }
+
+    /* ── Header ───────────────────────────────────────────────────── */
+    header {
+      text-align: center;
+      margin-bottom: 36px;
+    }
+    header h1 {
+      font-size: 1.9rem;
+      font-weight: 700;
+      color: var(--green);
+      letter-spacing: -.5px;
+    }
+    header p {
+      margin-top: 6px;
+      font-size: .9rem;
+      color: var(--grey-400);
+      max-width: 480px;
+    }
+
+    /* ── Card shell ───────────────────────────────────────────────── */
+    .card {
+      background: #fff;
+      border: 1px solid var(--grey-200);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      padding: 28px;
+      width: 100%;
+      max-width: 700px;
+      margin-bottom: 20px;
+    }
+
+    /* ── Upload zone ──────────────────────────────────────────────── */
+    #drop-zone {
+      border: 2px dashed var(--grey-200);
+      border-radius: var(--radius);
+      padding: 40px 24px;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color .2s, background .2s;
+      position: relative;
+    }
+    #drop-zone:hover,
+    #drop-zone.drag-over {
+      border-color: var(--green);
+      background: var(--green-light);
+    }
+    #drop-zone input[type="file"] {
+      position: absolute;
+      inset: 0;
+      opacity: 0;
+      cursor: pointer;
+      width: 100%;
+      height: 100%;
+    }
+    #drop-zone .drop-icon {
+      font-size: 2.4rem;
+      line-height: 1;
+      margin-bottom: 10px;
+    }
+    #drop-zone .drop-label {
+      font-size: 1rem;
+      font-weight: 600;
+      color: var(--grey-700);
+    }
+    #drop-zone .drop-sub {
+      font-size: .82rem;
+      color: var(--grey-400);
+      margin-top: 4px;
+    }
+    .format-badge {
+      display: inline-block;
+      margin-top: 14px;
+      padding: 4px 12px;
+      background: var(--grey-100);
+      border-radius: 20px;
+      font-size: .75rem;
+      color: var(--grey-400);
+      letter-spacing: .4px;
+    }
+
+    kbd {
+      display: inline-block;
+      padding: 1px 5px;
+      border: 1px solid var(--grey-200);
+      border-radius: 4px;
+      background: #fff;
+      font-family: var(--font);
+      font-size: .75rem;
+      color: var(--grey-700);
+    }
+
+    /* file preview inside drop zone */
+    #preview-wrap {
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      margin-top: 16px;
+    }
+    #preview-wrap.visible { display: flex; }
+    #preview-img {
+      max-height: 180px;
+      max-width: 100%;
+      border-radius: 6px;
+      border: 1px solid var(--grey-200);
+      object-fit: contain;
+    }
+    #file-name {
+      font-size: .82rem;
+      color: var(--grey-400);
+    }
+
+    /* ── Action bar ───────────────────────────────────────────────── */
+    .action-bar {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+
+    button {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 10px 22px;
+      border-radius: 8px;
+      border: none;
+      cursor: pointer;
+      font-family: var(--font);
+      font-size: .9rem;
+      font-weight: 600;
+      transition: background .15s, opacity .15s;
+    }
+    .btn-primary {
+      background: var(--green);
+      color: #fff;
+    }
+    .btn-primary:hover:not(:disabled) { background: var(--green-dark); }
+    .btn-primary:disabled { opacity: .4; cursor: not-allowed; }
+
+    .btn-outline {
+      background: #fff;
+      color: var(--green);
+      border: 1.5px solid var(--green);
+    }
+    .btn-outline:hover { background: var(--green-light); }
+
+    .btn-download {
+      background: var(--green);
+      color: #fff;
+      text-decoration: none;
+      padding: 10px 22px;
+      border-radius: 8px;
+      font-size: .9rem;
+      font-weight: 600;
+    }
+    .btn-download:hover { background: var(--green-dark); }
+
+    /* spinner */
+    .spinner {
+      display: none;
+      width: 20px; height: 20px;
+      border: 2.5px solid var(--grey-200);
+      border-top-color: var(--green);
+      border-radius: 50%;
+      animation: spin .7s linear infinite;
+    }
+    .spinner.visible { display: block; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    #processing-time {
+      font-size: .82rem;
+      color: var(--grey-400);
+    }
+
+    /* ── Results ──────────────────────────────────────────────────── */
+    #results { display: none; }
+    #results.visible { display: block; }
+
+    .results-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 20px;
+    }
+    @media (max-width: 520px) {
+      .results-grid { grid-template-columns: 1fr; }
+    }
+
+    .result-panel {
+      border: 1px solid var(--grey-200);
+      border-radius: var(--radius);
+      overflow: hidden;
+    }
+    .result-panel-header {
+      background: var(--grey-100);
+      padding: 9px 14px;
+      font-size: .8rem;
+      font-weight: 700;
+      color: var(--grey-700);
+      letter-spacing: .3px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .result-panel-header .dim {
+      font-weight: 400;
+      color: var(--grey-400);
+    }
+    .result-panel img {
+      width: 100%;
+      display: block;
+      object-fit: contain;
+      background: repeating-conic-gradient(#e0e0e0 0% 25%, #fff 0% 50%)
+                  0 0 / 16px 16px;
+    }
+    .result-panel.processed img {
+      background: #fff;
+    }
+
+    .results-footer {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-top: 20px;
+      flex-wrap: wrap;
+    }
+
+    /* ── Error banner ─────────────────────────────────────────────── */
+    #error-banner {
+      display: none;
+      background: #fff0f0;
+      border: 1px solid #f5c0c0;
+      border-radius: 8px;
+      padding: 12px 16px;
+      font-size: .88rem;
+      color: #c0392b;
+      margin-top: 12px;
+    }
+    #error-banner.visible { display: block; }
+  </style>
+</head>
+<body>
+
+  <header>
+    <h1>Leaf Background Remover</h1>
+    <p>Holy Basil preprocessing pipeline — center-aware segmentation, white 384&times;384 output</p>
+  </header>
+
+  <!-- Upload card -->
+  <div class="card">
+    <div id="drop-zone">
+      <input type="file" id="file-input" accept=".jpg,.jpeg,.png" />
+      <div class="drop-icon">🌿</div>
+      <div class="drop-label">Drag &amp; drop your leaf image here</div>
+      <div class="drop-sub">or click to browse &nbsp;&middot;&nbsp; or <kbd>Ctrl+V</kbd> / <kbd>⌘V</kbd> to paste</div>
+      <span class="format-badge">JPG &middot; JPEG &middot; PNG</span>
+      <div id="preview-wrap">
+        <img id="preview-img" src="" alt="preview" />
+        <span id="file-name"></span>
+      </div>
+    </div>
+
+    <div id="error-banner"></div>
+  </div>
+
+  <!-- Action card -->
+  <div class="card">
+    <div class="action-bar">
+      <button class="btn-primary" id="process-btn" disabled>
+        &#10003; Process Image
+      </button>
+      <div class="spinner" id="spinner"></div>
+      <span id="processing-time"></span>
+    </div>
+  </div>
+
+  <!-- Results card -->
+  <div class="card" id="results">
+    <div class="results-grid">
+      <div class="result-panel">
+        <div class="result-panel-header">
+          Original
+          <span class="dim" id="orig-dim"></span>
+        </div>
+        <img id="orig-img" src="" alt="original" />
+      </div>
+      <div class="result-panel processed">
+        <div class="result-panel-header">
+          Processed
+          <span class="dim">384&times;384 px</span>
+        </div>
+        <img id="proc-img" src="" alt="processed" />
+      </div>
+    </div>
+
+    <div class="results-footer">
+      <a class="btn-download" id="download-link" href="#" download>
+        &#8595; Download PNG
+      </a>
+      <button class="btn-outline" id="reset-btn">&#8635; Process another image</button>
+    </div>
+  </div>
+
+  <script>
+    const dropZone     = document.getElementById('drop-zone');
+    const fileInput    = document.getElementById('file-input');
+    const previewWrap  = document.getElementById('preview-wrap');
+    const previewImg   = document.getElementById('preview-img');
+    const fileNameEl   = document.getElementById('file-name');
+    const processBtn   = document.getElementById('process-btn');
+    const spinner      = document.getElementById('spinner');
+    const timeEl       = document.getElementById('processing-time');
+    const results      = document.getElementById('results');
+    const origImg      = document.getElementById('orig-img');
+    const procImg      = document.getElementById('proc-img');
+    const origDim      = document.getElementById('orig-dim');
+    const downloadLink = document.getElementById('download-link');
+    const resetBtn     = document.getElementById('reset-btn');
+    const errorBanner  = document.getElementById('error-banner');
+
+    let selectedFile = null;
+
+    // ── Drag & drop events ──────────────────────────────────────────
+    dropZone.addEventListener('dragover', e => {
+      e.preventDefault();
+      dropZone.classList.add('drag-over');
+    });
+    dropZone.addEventListener('dragleave', () => dropZone.classList.remove('drag-over'));
+    dropZone.addEventListener('drop', e => {
+      e.preventDefault();
+      dropZone.classList.remove('drag-over');
+      const file = e.dataTransfer.files[0];
+      if (file) handleFile(file);
+    });
+
+    fileInput.addEventListener('change', () => {
+      if (fileInput.files[0]) handleFile(fileInput.files[0]);
+    });
+
+    function handleFile(file, fromClipboard = false) {
+      clearError();
+      if (!fromClipboard) {
+        const ext = file.name.split('.').pop().toLowerCase();
+        if (!['jpg', 'jpeg', 'png'].includes(ext)) {
+          showError('Unsupported format. Please upload a JPG or PNG image.');
+          return;
+        }
+      } else if (!file.type.startsWith('image/')) {
+        showError('Clipboard content is not an image.');
+        return;
+      }
+      if (file.size > 10 * 1024 * 1024) {
+        showError('File is too large. Maximum size is 10 MB.');
+        return;
+      }
+      selectedFile = file;
+      fileNameEl.textContent = fromClipboard ? 'pasted from clipboard' : file.name;
+
+      const reader = new FileReader();
+      reader.onload = e => {
+        previewImg.src = e.target.result;
+        previewWrap.classList.add('visible');
+      };
+      reader.readAsDataURL(file);
+
+      processBtn.disabled = false;
+      results.classList.remove('visible');
+      timeEl.textContent = '';
+    }
+
+    // ── Clipboard paste ─────────────────────────────────────────────
+    document.addEventListener('paste', e => {
+      const items = e.clipboardData && e.clipboardData.items;
+      if (!items) return;
+      for (const item of items) {
+        if (item.kind === 'file' && item.type.startsWith('image/')) {
+          e.preventDefault();
+          handleFile(item.getAsFile(), true);
+          return;
+        }
+      }
+    });
+
+    // ── Process ─────────────────────────────────────────────────────
+    processBtn.addEventListener('click', async () => {
+      if (!selectedFile) return;
+      clearError();
+
+      processBtn.disabled = true;
+      spinner.classList.add('visible');
+      timeEl.textContent = '';
+      results.classList.remove('visible');
+
+      const formData = new FormData();
+      formData.append('file', selectedFile);
+
+      try {
+        const res = await fetch('/process', { method: 'POST', body: formData });
+        const data = await res.json();
+
+        if (!res.ok) {
+          showError(data.detail || 'Processing failed. Please try again.');
+          return;
+        }
+
+        origImg.src  = 'data:image/png;base64,' + data.original_b64;
+        procImg.src  = 'data:image/png;base64,' + data.processed_b64;
+        origDim.textContent = data.original_size[0] + '×' + data.original_size[1] + ' px';
+        downloadLink.href     = '/download/' + data.download_filename;
+        downloadLink.download = data.download_filename;
+        timeEl.textContent    = 'Processed in ' + data.processing_time_ms + ' ms';
+        results.classList.add('visible');
+
+      } catch (err) {
+        showError('Network error: ' + err.message);
+      } finally {
+        spinner.classList.remove('visible');
+        processBtn.disabled = false;
+      }
+    });
+
+    // ── Reset ───────────────────────────────────────────────────────
+    resetBtn.addEventListener('click', resetUI);
+
+    function resetUI() {
+      selectedFile = null;
+      fileInput.value = '';
+      previewWrap.classList.remove('visible');
+      previewImg.src = '';
+      fileNameEl.textContent = '';
+      processBtn.disabled = true;
+      spinner.classList.remove('visible');
+      timeEl.textContent = '';
+      results.classList.remove('visible');
+      clearError();
+    }
+
+    function showError(msg) {
+      errorBanner.textContent = msg;
+      errorBanner.classList.add('visible');
+    }
+    function clearError() {
+      errorBanner.textContent = '';
+      errorBanner.classList.remove('visible');
+    }
+  </script>
+</body>
+</html>
